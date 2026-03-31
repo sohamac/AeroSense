@@ -4,17 +4,16 @@ import time
 import math
 import numpy as np
 import os
-import pyautogui
+from pynput.mouse import Button, Controller
 from PySide6.QtWidgets import QApplication, QMainWindow, QLabel, QPushButton, QVBoxLayout, QHBoxLayout, QWidget
 from PySide6.QtCore import QTimer, Qt
 from PySide6.QtGui import QImage, QPixmap
 from hand_tracker import HandTracker
 
-pyautogui.FAILSAFE = False
-
 class HandTrackerApp(QMainWindow):
     def __init__(self):
         super().__init__()
+        self.mouse_controller = Controller()
         self.setWindowTitle("AeroSense CV - AirMouse Access Suite")
         self.resize(800, 750)
         self.setStyleSheet("background-color: #2E3440; color: #eceff4;")
@@ -30,7 +29,11 @@ class HandTrackerApp(QMainWindow):
         self.last_vol_per = -1
         self.alpha_vol = 0.15 
 
-        self.scr_w, self.scr_h = pyautogui.size()
+        # Screen bindings using QT Engine 
+        screen_size = QApplication.primaryScreen().size()
+        self.scr_w = screen_size.width()
+        self.scr_h = screen_size.height()
+        
         self.cam_w, self.cam_h = 640, 480
         self.frame_reduction = 120 
         self.smoothed_mouse_x = -1
@@ -176,15 +179,15 @@ class HandTrackerApp(QMainWindow):
                     self.smoothed_mouse_y = self.alpha_mouse * mapped_y + (1 - self.alpha_mouse) * self.smoothed_mouse_y
                     
                     try:
-                        # Direct translation for a mirrored view mapping
-                        pyautogui.moveTo(self.smoothed_mouse_x, self.smoothed_mouse_y)
+                        # Direct translation natively
+                        self.mouse_controller.position = (int(self.scr_w - self.smoothed_mouse_x), int(self.smoothed_mouse_y))
                     except:
                         pass 
 
                     if length < 30:
                         cv2.circle(img, (cx, cy), 15, (0, 255, 0), cv2.FILLED)
                         if not self.is_clicking:
-                            pyautogui.click()
+                            self.mouse_controller.click(Button.left, 1)
                             self.is_clicking = True
                     else:
                         self.is_clicking = False
