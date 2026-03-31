@@ -40,6 +40,8 @@ class HandTrackerApp(QMainWindow):
         self.smoothed_mouse_y = -1
         self.alpha_mouse = 0.25 
         self.is_clicking = False
+        self.is_right_clicking = False
+        self.last_scroll_y = -1
 
         central_widget = QWidget()
         self.setCentralWidget(central_widget)
@@ -167,6 +169,10 @@ class HandTrackerApp(QMainWindow):
                     cv2.putText(img, f'{int(self.smoothed_vol_per)} %', (40, 450), cv2.FONT_HERSHEY_COMPLEX, 1, (0, 255, 0), 3)
 
                 elif self.mode == "MOUSE":
+                    x3, y3 = lm_list[12][1], lm_list[12][2] # Middle finger ID 12
+                    length_middle = math.hypot(x3 - x1, y3 - y1) # Thumb to Middle
+                    length_fingers = math.hypot(x3 - x2, y3 - y2) # Index to Middle (Scroll distance)
+                    
                     cv2.circle(img, (x2, y2), 15, (0, 255, 255), cv2.FILLED)
                     
                     mapped_x = np.interp(x2, [self.frame_reduction, self.cam_w - self.frame_reduction], [0, self.scr_w])
@@ -178,12 +184,27 @@ class HandTrackerApp(QMainWindow):
                     self.smoothed_mouse_x = self.alpha_mouse * mapped_x + (1 - self.alpha_mouse) * self.smoothed_mouse_x
                     self.smoothed_mouse_y = self.alpha_mouse * mapped_y + (1 - self.alpha_mouse) * self.smoothed_mouse_y
                     
-                    try:
-                        # Direct translation natively
-                        self.mouse_controller.position = (int(self.scr_w - self.smoothed_mouse_x), int(self.smoothed_mouse_y))
-                    except:
-                        pass 
+                    # 1. Native Mouse Movement (Only if not scrolling)
+                    if length_fingers > 45: 
+                        try:
+                            # Fixed X-axis mapping inversion here (removed scr_w subtraction)
+                            self.mouse_controller.position = (int(self.smoothed_mouse_x), int(self.smoothed_mouse_y))
+                        except:
+                            pass 
+                        self.last_scroll_y = -1 # Reset scroll memory when moving
+                        
+                    # 2. Natural Scroll Gesture (Index and Middle fingers touching)
+                    else:
+                        cv2.circle(img, (x2, y2), 15, (255, 255, 0), cv2.FILLED) # Yellow UI feedback
+                        if self.last_scroll_y == -1:
+                            self.last_scroll_y = y2
+                            
+                        dy = y2 - self.last_scroll_y
+                        if abs(dy) > 5: # Scroll speed threshold
+                            self.mouse_controller.scroll(0, -dy // 5)
+                            self.last_scroll_y = y2
 
+                    # 3. Left Click Command (Thumb and Index pinch)
                     if length < 30:
                         cv2.circle(img, (cx, cy), 15, (0, 255, 0), cv2.FILLED)
                         if not self.is_clicking:
@@ -191,6 +212,16 @@ class HandTrackerApp(QMainWindow):
                             self.is_clicking = True
                     else:
                         self.is_clicking = False
+                        
+                    # 4. Right Click Command (Thumb and Middle finger pinch)
+                    if length_middle < 30:
+                        cx3, cy3 = (x3 + x1) // 2, (y3 + y1) // 2
+                        cv2.circle(img, (cx3, cy3), 15, (255, 0, 0), cv2.FILLED) # Blue UI feedback
+                        if not self.is_right_clicking:
+                            self.mouse_controller.click(Button.right, 1)
+                            self.is_right_clicking = True
+                    else:
+                        self.is_right_clicking = False
 
 
             c_time = time.time()
