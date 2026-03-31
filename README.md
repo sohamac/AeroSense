@@ -1,4 +1,4 @@
-# Real-Time Hand Gesture Controller ✋🎥
+# AeroSense CV: Hand Gesture Engine ✋🎥
 
 A Computer Vision project that captures your live webcam feed and detects your hands in real-time, drawing the 21 key hand landmarks dynamically!
 

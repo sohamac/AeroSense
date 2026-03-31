@@ -81,7 +81,7 @@ def main():
         cv2.putText(img, f"FPS: {int(fps)}", (10, 50), 
                     cv2.FONT_HERSHEY_PLAIN, 2, (255, 0, 0), 2)
 
-        cv2.imshow("Hand Tracker Project", img)
+        cv2.imshow("AeroSense CV Terminal", img)
 
         if cv2.waitKey(1) & 0xFF == ord('q'):
             break
