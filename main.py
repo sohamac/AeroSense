@@ -3,9 +3,9 @@ import time
 from hand_tracker import HandTracker
 
 def main():
-    # Attempt to open the webcam index 1 since 0 is taken by OBS Virtual Camera
-    # If 1 still doesn't open the FaceTime camera, you might need to change this to 2
-    cap = cv2.VideoCapture(1)
+    # Attempt to open the webcam index 2 since 0 is OBS and 1 is iPhone Continuity Camera
+    # This should default to the native FaceTime HD camera on the Mac
+    cap = cv2.VideoCapture(2)
     tracker = HandTracker()
 
     p_time = 0
