@@ -13,10 +13,11 @@ def main():
 
     p_time = 0
     
-    # Volume control variables
+    # Volume control smoothing variables
     vol_bar = 400
-    vol_per = 0
-    last_vol_per = -1 # Keeps track to avoid calling the OS constantly
+    smoothed_vol_per = -1
+    last_vol_per = -1 
+    alpha = 0.15 # This is the "Resistance" factor! (Lower = more stable but slower, Higher = more twitchy)
 
     print("Starting webcam... Press 'q' to quit.")
 
@@ -31,6 +32,8 @@ def main():
         img = tracker.find_hands(img)
         lm_list = tracker.find_position(img, draw=False)
         
+        display_vol = 0 # Default visual fallback
+        
         if len(lm_list) != 0:
             x1, y1 = lm_list[4][1], lm_list[4][2] # Thumb tip
             x2, y2 = lm_list[8][1], lm_list[8][2] # Index tip
@@ -43,24 +46,33 @@ def main():
             cv2.circle(img, (cx, cy), 12, (255, 0, 255), cv2.FILLED)
 
             length = math.hypot(x2 - x1, y2 - y1)
+            
+            # Map distance to percentage natively
+            raw_vol_per = np.interp(length, [30, 250], [0, 100])
 
-            vol_bar = np.interp(length, [30, 250], [400, 150])
-            vol_per = np.interp(length, [30, 250], [0, 100])
+            # Apply "Resistance" via Exponential Moving Average to smooth out hand jitter
+            if smoothed_vol_per == -1:
+                smoothed_vol_per = raw_vol_per # First time snapping
+                
+            smoothed_vol_per = (alpha * raw_vol_per) + ((1 - alpha) * smoothed_vol_per)
 
-            # ACTUALLY CONTROL THE MAC SYSTEM VOLUME:
-            # We only send the command if the volume changes by at least 2% to ensure video doesn't lag 
-            if abs(vol_per - last_vol_per) > 2:
-                # osascript is the built in way to control Mac hardware via Python
-                os.system(f"osascript -e 'set volume output volume {int(vol_per)}'")
-                last_vol_per = vol_per
+            # Call Mac OS only when the smoothed resistance volume moves significantly (drag threshold)
+            if abs(smoothed_vol_per - last_vol_per) > 3.0:
+                os.system(f"osascript -e 'set volume output volume {int(smoothed_vol_per)}'")
+                last_vol_per = smoothed_vol_per
 
             if length < 30:
                 cv2.circle(img, (cx, cy), 12, (0, 255, 0), cv2.FILLED)
+                
+            display_vol = smoothed_vol_per
+
+        # Convert smoothed percentage back to beautiful UI visual bar on screen
+        vol_bar = np.interp(display_vol, [0, 100], [400, 150])
 
         cv2.rectangle(img, (50, 150), (85, 400), (0, 255, 0), 3) 
         cv2.rectangle(img, (50, int(vol_bar)), (85, 400), (0, 255, 0), cv2.FILLED) 
         
-        cv2.putText(img, f'{int(vol_per)} %', (40, 450), cv2.FONT_HERSHEY_COMPLEX, 1, (0, 255, 0), 3)
+        cv2.putText(img, f'{int(display_vol)} %', (40, 450), cv2.FONT_HERSHEY_COMPLEX, 1, (0, 255, 0), 3)
 
         c_time = time.time()
         fps = 1 / (c_time - p_time) if (c_time - p_time) > 0 else 0
